@@ -1,0 +1,402 @@
+╔══════════════════════════════════════════════════════════════╗
+║           NEXUS MVP FRAMEWORK — BACKEND INTEGRATION GUIDE  ║
+║           For Java Spring Boot Implementation              ║
+╚══════════════════════════════════════════════════════════════╝
+
+================================================================================
+1. AUTHENTICATION
+================================================================================
+
+POST /api/auth/register
+  Request:
+    {
+      "name": "string",
+      "email": "string",
+      "password": "string"
+    }
+  Response (200):
+    {
+      "token": "JWT string",
+      "user": {
+        "id": "string (UUID)",
+        "name": "string",
+        "email": "string",
+        "createdAt": "ISO 8601 datetime"
+      }
+    }
+  Notes:
+    - Hash password with BCrypt before storing
+    - Return JWT token with user ID as subject
+    - Validate email format and uniqueness
+    - Password minimum 8 characters
+
+POST /api/auth/login
+  Request:
+    {
+      "email": "string",
+      "password": "string"
+    }
+  Response (200):
+    {
+      "token": "JWT string",
+      "user": {
+        "id": "string (UUID)",
+        "name": "string",
+        "email": "string",
+        "createdAt": "ISO 8601 datetime"
+      }
+    }
+  Error (401):
+    {
+      "message": "Invalid email or password"
+    }
+
+GET /api/auth/me
+  Headers:
+    Authorization: Bearer <JWT>
+  Response (200):
+    {
+      "id": "string (UUID)",
+      "name": "string",
+      "email": "string",
+      "createdAt": "ISO 8601 datetime"
+    }
+
+POST /api/auth/logout
+  Headers:
+    Authorization: Bearer <JWT>
+  Response (200):
+    {}
+  Notes:
+    - Optionally blacklist the token
+
+================================================================================
+2. PROJECTS
+================================================================================
+
+POST /api/projects
+  Headers:
+    Authorization: Bearer <JWT>
+  Request:
+    {
+      "projectName": "string",
+      "description": "string (optional)"
+    }
+  Response (201):
+    {
+      "projectId": "string (UUID)",
+      "projectName": "string",
+      "description": "string",
+      "createdAt": "ISO 8601 datetime",
+      "ownerId": "string (UUID)"
+    }
+  Notes:
+    - ownerId derived from JWT token
+    - projectName is required, max 100 characters
+
+GET /api/projects
+  Headers:
+    Authorization: Bearer <JWT>
+  Response (200):
+    [
+      {
+        "projectId": "string (UUID)",
+        "projectName": "string",
+        "description": "string",
+        "createdAt": "ISO 8601 datetime",
+        "ownerId": "string (UUID)"
+      }
+    ]
+  Notes:
+    - Return only projects owned by authenticated user
+
+GET /api/projects/:id
+  Headers:
+    Authorization: Bearer <JWT>
+  Response (200):
+    {
+      "projectId": "string (UUID)",
+      "projectName": "string",
+      "description": "string",
+      "createdAt": "ISO 8601 datetime",
+      "ownerId": "string (UUID)"
+    }
+  Error (404):
+    {
+      "message": "Project not found"
+    }
+  Notes:
+    - Verify the requesting user owns this project
+
+================================================================================
+3. FRAMEWORK — IDEA
+================================================================================
+
+POST /api/framework/idea
+  Headers:
+    Authorization: Bearer <JWT>
+  Request:
+    {
+      "projectId": "string (UUID)",
+      "projectIdea": "string",
+      "targetUsers": "string",
+      "problemStatement": "string"
+    }
+  Response (200):
+    {
+      "id": "string (UUID)",
+      "projectId": "string (UUID)",
+      "projectIdea": "string",
+      "targetUsers": "string",
+      "problemStatement": "string",
+      "createdAt": "ISO 8601 datetime"
+    }
+  Notes:
+    - Upsert: create if not exists, update if exists for projectId
+
+================================================================================
+4. ASSUMPTIONS
+================================================================================
+
+POST /api/assumptions
+  Headers:
+    Authorization: Bearer <JWT>
+  Request:
+    {
+      "projectId": "string (UUID)",
+      "text": "string",
+      "riskType": "Value Risk | Usability Risk | Technical Risk"
+    }
+  Response (201):
+    {
+      "id": "string (UUID)",
+      "projectId": "string (UUID)",
+      "text": "string",
+      "riskType": "string",
+      "createdAt": "ISO 8601 datetime"
+    }
+
+GET /api/assumptions?projectId=<UUID>
+  Headers:
+    Authorization: Bearer <JWT>
+  Response (200):
+    [
+      {
+        "id": "string (UUID)",
+        "projectId": "string (UUID)",
+        "text": "string",
+        "riskType": "string",
+        "createdAt": "ISO 8601 datetime"
+      }
+    ]
+  Notes:
+    - Filter by projectId query parameter
+    - Verify ownership
+
+================================================================================
+5. FEATURES
+================================================================================
+
+POST /api/features
+  Headers:
+    Authorization: Bearer <JWT>
+  Request:
+    {
+      "projectId": "string (UUID)",
+      "title": "string",
+      "description": "string (optional)",
+      "priority": "critical | high | medium | low",
+      "status": "backlog | in-progress | review | done",
+      "effort": "integer (1-10)",
+      "risk": "integer (1-10)",
+      "userValue": "integer (1-10)",
+      "businessImpact": "integer (1-10)"
+    }
+  Response (201):
+    {
+      "id": "string (UUID)",
+      "projectId": "string (UUID)",
+      "title": "string",
+      "description": "string",
+      "priority": "string",
+      "status": "string",
+      "effort": "integer",
+      "risk": "integer",
+      "userValue": "integer",
+      "businessImpact": "integer",
+      "priorityScore": "number (calculated)",
+      "createdAt": "ISO 8601 datetime"
+    }
+  Notes:
+    - Calculate priorityScore server-side:
+      score = ((userValue * 0.35 + businessImpact * 0.35) /
+               max((effort * 0.2 + risk * 0.1), 0.1)) * 10
+      Clamp to max 100, round to 1 decimal place.
+
+GET /api/features?projectId=<UUID>
+  Headers:
+    Authorization: Bearer <JWT>
+  Response (200):
+    Array of feature objects (same shape as POST response)
+
+PUT /api/features/:id
+  Headers:
+    Authorization: Bearer <JWT>
+  Request:
+    Partial feature object (any subset of fields)
+  Response (200):
+    Updated feature object
+  Notes:
+    - Recalculate priorityScore if scoring fields change
+    - Verify ownership
+
+DELETE /api/features/:id
+  Headers:
+    Authorization: Bearer <JWT>
+  Response (204):
+    No content
+  Notes:
+    - Verify ownership before deletion
+
+================================================================================
+6. MVP SCOPE
+================================================================================
+
+POST /api/mvp/generate
+  Headers:
+    Authorization: Bearer <JWT>
+  Request:
+    {
+      "projectId": "string (UUID)"
+    }
+  Response (200):
+    [
+      {
+        ...featureFields,
+        "mvpCategory": "must-have | should-have | could-have | wont-have"
+      }
+    ]
+  Notes:
+    - Sort features by priorityScore descending
+    - Top 25%: must-have
+    - Next 25%: should-have
+    - Next 30%: could-have
+    - Remaining: wont-have
+    - Optionally allow manual override of categories
+
+================================================================================
+7. SPRINTS
+================================================================================
+
+POST /api/sprints
+  Headers:
+    Authorization: Bearer <JWT>
+  Request:
+    {
+      "projectId": "string (UUID)",
+      "items": [
+        {
+          "featureId": "string (UUID)",
+          "column": "backlog | sprint-1 | sprint-2 | done",
+          "order": "integer"
+        }
+      ]
+    }
+  Response (200):
+    {
+      "id": "string (UUID)",
+      "projectId": "string (UUID)",
+      "items": [
+        {
+          "id": "string (UUID)",
+          "featureId": "string (UUID)",
+          "column": "string",
+          "order": "integer"
+        }
+      ]
+    }
+
+GET /api/sprints?projectId=<UUID>
+  Headers:
+    Authorization: Bearer <JWT>
+  Response (200):
+    Array of sprint item objects
+
+================================================================================
+8. FEEDBACK
+================================================================================
+
+GET /api/feedback?projectId=<UUID>
+  Headers:
+    Authorization: Bearer <JWT>
+  Response (200):
+    {
+      "userAdoption": "number (percentage 0-100)",
+      "featureUsage": "number (percentage 0-100)",
+      "userSatisfaction": "number (percentage 0-100)",
+      "retentionData": [
+        { "week": "string", "value": "number" }
+      ],
+      "adoptionData": [
+        { "day": "string", "users": "integer" }
+      ],
+      "featureUsageData": [
+        { "feature": "string", "usage": "number" }
+      ]
+    }
+  Notes:
+    - In production, aggregate from analytics events
+    - For MVP, can return mock/seeded data
+
+================================================================================
+9. PRODUCT DECISION
+================================================================================
+
+POST /api/decision
+  Headers:
+    Authorization: Bearer <JWT>
+  Request:
+    {
+      "projectId": "string (UUID)"
+    }
+  Response (200):
+    {
+      "recommendation": "scale | pivot | iterate | stop",
+      "confidence": "number (0-100)",
+      "reasoning": ["string", "string", ...]
+    }
+  Notes:
+    - Algorithm:
+      avg = (userAdoption + featureUsage + userSatisfaction) / 3
+      avg >= 80 → "scale"
+      avg >= 60 → "iterate"
+      avg >= 40 → "pivot"
+      avg < 40  → "stop"
+    - Can be enhanced with ML model later
+
+================================================================================
+SPRING BOOT ENTITY SUGGESTIONS
+================================================================================
+
+Entities:
+  - User (id, name, email, passwordHash, createdAt)
+  - Project (id, name, description, createdAt, ownerId → User)
+  - Idea (id, projectId → Project, projectIdea, targetUsers, problemStatement)
+  - Assumption (id, projectId → Project, text, riskType, createdAt)
+  - Feature (id, projectId → Project, title, description, priority, status,
+             effort, risk, userValue, businessImpact, priorityScore, createdAt)
+  - SprintItem (id, projectId → Project, featureId → Feature, column, order)
+
+Security:
+  - Use Spring Security with JWT filter
+  - BCrypt for password hashing
+  - CORS configuration for frontend origin
+  - Rate limiting on auth endpoints
+
+Database:
+  - PostgreSQL recommended
+  - Flyway or Liquibase for migrations
+
+================================================================================
+END OF GUIDE
+================================================================================
